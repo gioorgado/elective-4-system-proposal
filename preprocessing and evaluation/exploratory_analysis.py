@@ -233,6 +233,8 @@ def correlations(prepared: pd.DataFrame, output_dir: Path) -> pd.DataFrame:
     return pd.DataFrame(pairs, columns=["variable_1", "variable_2", "pearson_r"])
 
 
+# Part 2: EDA. Builds the summary tables and plots saved in the eda/ folder.
+# ------------------------------------------------------------
 def run_eda(input_path: str | Path, output_dir: str | Path) -> None:
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
@@ -263,6 +265,7 @@ def run_eda(input_path: str | Path, output_dir: str | Path) -> None:
     print(pairs.to_string(index=False) if not pairs.empty
           else "None - no redundant numeric variables to remove.")
     print(f"\nEDA outputs saved to: {destination.resolve()}")
+# ------------------------------------------------------------
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

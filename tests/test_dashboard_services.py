@@ -211,7 +211,7 @@ def test_best_model_is_chosen_by_validation_f1_not_test_f1():
         {
             "model": ["XGBoost", "Logistic Regression", "Random Forest"],
             "validation_f1": [0.27, 0.29, 0.28],
-            "f1_score": [0.40, 0.20, 0.30],  # test F1 must not drive selection
+            "f1_score": [0.40, 0.20, 0.30],
         }
     )
     assert select_best_model(metrics)["model"] == "Logistic Regression"
@@ -228,8 +228,6 @@ def test_best_model_is_chosen_by_validation_f1_not_test_f1():
 def test_explanations_add_up_to_the_score_the_model_actually_gives(
     model_name, params
 ):
-    # Many one-hot levels make the preprocessor emit a sparse matrix, the case
-    # where densifying before SHAP silently explained the wrong inputs.
     rng = np.random.default_rng(0)
     x = pd.DataFrame(
         {

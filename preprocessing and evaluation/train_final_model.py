@@ -20,9 +20,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from model_service import DEFAULT_MODEL_PATH, train_selected_model  # noqa: E402
+from model_service import DEFAULT_MODEL_PATH, train_selected_model
 
 
+# Part 3: Live demo. Select the best model, retrain it and save it for the system.
+# ------------------------------------------------------------
 if __name__ == "__main__":
     bundle = train_selected_model()
     print(
@@ -35,3 +37,4 @@ if __name__ == "__main__":
         f"{len(bundle['feature_columns'])} features."
     )
     print(f"Saved to: {DEFAULT_MODEL_PATH}")
+# ------------------------------------------------------------

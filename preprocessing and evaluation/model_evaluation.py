@@ -1,3 +1,5 @@
+# Part 4: Summary of the experiment setup.
+# ------------------------------------------------------------
 """Patient-grouped model comparison for the UCI diabetes readmission dataset.
 
 Run from the project directory:
@@ -10,6 +12,7 @@ patient-grouped five-fold cross-validation on the training set.
 An outer grouped CV loop creates out-of-fold training probabilities for threshold
 tuning; the held-out patient-group test set is used only for final evaluation.
 """
+# ------------------------------------------------------------
 
 from __future__ import annotations
 
@@ -57,7 +60,6 @@ from data_preparation import (
     prepare_data,
 )
 
-# Number of randomized-search candidates per model (overridable with --n-iter).
 N_ITER = 12
 
 
@@ -74,12 +76,15 @@ class ModelResult:
     best_params: dict[str, Any]
 
 
-# Base estimators shared by the evaluation and the deployed app, so the model
-# served in the dashboard is configured exactly like the one that was compared.
 MODEL_NAMES = ("Logistic Regression", "Random Forest", "XGBoost")
+# Part 3: Only Logistic Regression needs scaled inputs; tree models do not.
+# ------------------------------------------------------------
 NEEDS_SCALING = {"Logistic Regression": True, "Random Forest": False, "XGBoost": False}
+# ------------------------------------------------------------
 
 
+# Part 1 / Part 3: The three compared models (Logistic Regression, Random Forest, XGBoost), shared with the deployed system.
+# ------------------------------------------------------------
 def make_classifier(name: str, random_state: int = 42, n_jobs: int = 1) -> Any:
     """Return the untuned base estimator for one of the compared models."""
     if name == "Logistic Regression":
@@ -113,8 +118,11 @@ def make_classifier(name: str, random_state: int = 42, n_jobs: int = 1) -> Any:
             random_state=random_state,
         )
     raise ValueError(f"Unknown model: {name!r}. Expected one of {MODEL_NAMES}.")
+# ------------------------------------------------------------
 
 
+# Part 3: Build each model's pipeline (preprocessor + classifier) and its hyperparameter search space.
+# ------------------------------------------------------------
 def _make_candidates(
     feature_frame: pd.DataFrame,
     positive_weight: float,
@@ -122,16 +130,13 @@ def _make_candidates(
     random_state: int,
 ) -> list[tuple[str, Pipeline, list[dict[str, list[Any]]]]]:
     """Create model pipelines and search spaces for grouped CV."""
-    # Estimators run single-threaded; the search parallelizes across fits.
     logistic = make_classifier("Logistic Regression", random_state)
     forest = make_classifier("Random Forest", random_state)
     xgb = make_classifier("XGBoost", random_state)
 
-    # Search spaces follow Table 3 of the proposal: regularization strength and
-    # type plus class weights (LR); number of trees, depth, leaf size and class
-    # weights (RF); learning rate, number of trees, depth, subsampling and
-    # positive-class weight (XGBoost).
     candidates: list[tuple[str, Pipeline, list[dict[str, list[Any]]]]] = []
+    # Part 3: Search spaces. Class weighting is one of the tuned options for every model.
+    # ------------------------------------------------------------
     model_specs = [
         (
             "Logistic Regression",
@@ -170,6 +175,7 @@ def _make_candidates(
             NEEDS_SCALING["XGBoost"],
         ),
     ]
+    # ------------------------------------------------------------
 
     for name, classifier, grid, needs_scaling in model_specs:
         estimator = Pipeline(
@@ -183,6 +189,8 @@ def _make_candidates(
         )
         candidates.append((name, estimator, [grid]))
 
+    # Part 3: Optional SMOTE comparison (not run; enable with --include-smote).
+    # ------------------------------------------------------------
     if include_smote:
         try:
             from imblearn.over_sampling import SMOTE
@@ -210,10 +218,14 @@ def _make_candidates(
                 key: value for key, value in grid.items()
             }
             candidates.append((f"{name} + SMOTE", estimator, [smote_grid]))
+    # ------------------------------------------------------------
 
     return candidates
+# ------------------------------------------------------------
 
 
+# Part 3: Pick the decision threshold with the best F1 on out-of-fold training predictions.
+# ------------------------------------------------------------
 def _threshold_for_f1(
     y_true: pd.Series | np.ndarray,
     probabilities: np.ndarray,
@@ -237,16 +249,22 @@ def _threshold_for_f1(
         float(precision_score(y_true, predictions, zero_division=0)),
         float(recall_score(y_true, predictions, zero_division=0)),
     )
+# ------------------------------------------------------------
 
 
+# Part 3: 5-fold StratifiedGroupKFold. Keeps each patient inside one fold.
+# ------------------------------------------------------------
 def _make_cv(n_splits: int, random_state: int) -> StratifiedGroupKFold:
     return StratifiedGroupKFold(
         n_splits=n_splits,
         shuffle=True,
         random_state=random_state,
     )
+# ------------------------------------------------------------
 
 
+# Part 3: Randomized hyperparameter search (12 settings per model) with patient-grouped cross-validation.
+# ------------------------------------------------------------
 def _fit_search(
     estimator: Pipeline,
     param_grid: list[dict[str, list[Any]]],
@@ -263,7 +281,10 @@ def _fit_search(
         param_distributions=param_grid,
         n_iter=min(N_ITER, grid_size),
         random_state=random_state,
+        # Part 3: Each setting is scored by PR-AUC, not accuracy.
+        # ------------------------------------------------------------
         scoring="average_precision",
+        # ------------------------------------------------------------
         cv=_make_cv(n_splits, random_state),
         n_jobs=n_jobs,
         refit=True,
@@ -272,8 +293,11 @@ def _fit_search(
     )
     search.fit(x, y, groups=groups)
     return search
+# ------------------------------------------------------------
 
 
+# Part 3: Nested cross-validation. Tune inside each fold to get an honest predicted probability for every training patient.
+# ------------------------------------------------------------
 def _nested_oof_probabilities(
     estimator: Pipeline,
     param_grid: list[dict[str, list[Any]]],
@@ -308,6 +332,7 @@ def _nested_oof_probabilities(
     if not np.isfinite(probabilities).all():
         raise RuntimeError("Nested cross-validation did not predict every row.")
     return probabilities
+# ------------------------------------------------------------
 
 
 def _calculate_metrics(
@@ -333,6 +358,8 @@ def _calculate_metrics(
     }
 
 
+# Part 3: Tune, choose the threshold, then score the held-out test set exactly once.
+# ------------------------------------------------------------
 def _fit_and_evaluate(
     name: str,
     estimator: Pipeline,
@@ -385,6 +412,7 @@ def _fit_and_evaluate(
         metrics=metrics,
         best_params=final_search.best_params_,
     )
+# ------------------------------------------------------------
 
 
 def _save_plots(

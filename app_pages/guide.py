@@ -103,7 +103,6 @@ independent validation at another hospital or in current practice.
 
 try:
     metrics = load_metrics(str(METRICS_PATH))
-    # Report the model actually deployed; fall back to the evaluation's pick.
     try:
         deployed_name = get_model_bundle(str(DEFAULT_MODEL_PATH))["model_name"]
     except (FileNotFoundError, ValueError, KeyError):
