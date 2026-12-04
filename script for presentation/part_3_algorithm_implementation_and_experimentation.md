@@ -11,7 +11,7 @@
 
 > **[0:00 – 0:50] The three models and why they fit the problem**
 >
-> *(Open `model_evaluation.py`, lines 83–115, `make_classifier`.)*
+> *(Open `model_evaluation.py`, lines 88–120, `make_classifier`.)*
 >
 > "We compare three models, defined once in `make_classifier`. The finished system imports these same definitions.
 > 1. **Logistic Regression** is our **baseline**. It adds up weighted features to get a probability. It is simple and interpretable, but it can only capture straight-line relationships, so its numeric inputs are scaled.
@@ -22,20 +22,20 @@
 >
 > **[0:50 – 1:40] Training: grouped cross-validation and tuning**
 >
-> *(Lines 135–172 search spaces; lines 242–247 `_make_cv`; lines 250–274 `_fit_search`.)*
+> *(Lines 140–177 search spaces; lines 257–262 `_make_cv`; lines 268–295 `_fit_search`.)*
 >
 > "Training uses only the 79,541 training encounters from the patient-grouped split. Each model is tuned with a **randomized search over 12 hyperparameter settings**. The settings are:
 > - **Logistic Regression:** regularization strength and type;
 > - **Random Forest:** tree count, depth and leaf size;
 > - **XGBoost:** learning rate, depth and subsampling.
 >
-> Every setting is scored with **5-fold StratifiedGroupKFold**, which again keeps each patient inside one fold. The scoring metric, on line 266, is **PR-AUC**, because accuracy would reward a model that never predicts a readmission."
+> Every setting is scored with **5-fold StratifiedGroupKFold**, which again keeps each patient inside one fold. The scoring metric, on line 286, is **PR-AUC**, because accuracy would reward a model that never predicts a readmission."
 >
 > **[1:40 – 2:30] Choosing the decision threshold**
 >
-> *(Lines 277–310 `_nested_oof_probabilities`; lines 217–239 `_threshold_for_f1`.)*
+> *(Lines 301–334 `_nested_oof_probabilities`; lines 229–251 `_threshold_for_f1`.)*
 >
-> "A 0.5 cutoff almost never flags anyone when only 11% of patients are readmitted. So in lines 277 to 310 we repeat the whole tuning process inside each cross-validation fold. That gives an honest predicted probability for every training patient. Lines 217 to 239 then pick the cutoff that maximizes F1. The results are **0.138 for XGBoost, 0.143 for Random Forest and 0.131 for Logistic Regression**. The test set is never touched during any of this."
+> "A 0.5 cutoff almost never flags anyone when only 11% of patients are readmitted. So in lines 301 to 334 we repeat the whole tuning process inside each cross-validation fold. That gives an honest predicted probability for every training patient. Lines 229 to 251 then pick the cutoff that maximizes F1. The results are **0.138 for XGBoost, 0.143 for Random Forest and 0.131 for Logistic Regression**. The test set is never touched during any of this."
 >
 > **[2:30 – 3:05] Experiments and settings that won**
 >
@@ -49,7 +49,7 @@
 >
 > *(Terminal: `python "preprocessing and evaluation/train_final_model.py"`.)*
 >
-> Now, live: this script calls `select_best_model` and `train_selected_model` in `model_service.py`, lines 161 to 258. It reads the evaluation results, selects the winner by cross-validated F1, never by test scores, and retrains it on all 79,541 training encounters. Then it saves `readmission_model.joblib`, the model the system will use. If a future evaluation picks a different model, rerunning this script switches the system with no code changes."
+> Now, live: this script calls `select_best_model` and `train_selected_model` in `model_service.py`, lines 161 to 259. It reads the evaluation results, selects the winner by cross-validated F1, never by test scores, and retrains it on all 79,541 training encounters. Then it saves `readmission_model.joblib`, the model the system will use. If a future evaluation picks a different model, rerunning this script switches the system with no code changes."
 
 ---
 
@@ -57,16 +57,16 @@
 
 | What | Where |
 | --- | --- |
-| Base models (shared with the system) | `make_classifier`, lines 83–115 |
-| Pipelines and search spaces | `_make_candidates`, lines 118–214 (search spaces 135–172) |
-| Scaling for Logistic Regression only | `NEEDS_SCALING`, line 80 |
-| Patient-grouped CV | `_make_cv`, lines 242–247 |
-| Randomized search with PR-AUC scoring | `_fit_search`, lines 250–274 (scoring on line 266) |
-| Nested out-of-fold probabilities | `_nested_oof_probabilities`, lines 277–310 |
-| F1-optimal threshold | `_threshold_for_f1`, lines 217–239 |
-| Final single test evaluation | `_fit_and_evaluate`, lines 336–387 |
-| Optional SMOTE (not run) | lines 186–212, enabled with `--include-smote` |
-| Winner selection and system model | `model_service.py`, `select_best_model` 161–170, `train_selected_model` 201–258 |
+| Base models (shared with the system) | `make_classifier`, lines 88–120 |
+| Pipelines and search spaces | `_make_candidates`, lines 126–223 (search spaces 140–177) |
+| Scaling for Logistic Regression only | `NEEDS_SCALING`, line 82 |
+| Patient-grouped CV | `_make_cv`, lines 257–262 |
+| Randomized search with PR-AUC scoring | `_fit_search`, lines 268–295 (scoring on line 286) |
+| Nested out-of-fold probabilities | `_nested_oof_probabilities`, lines 301–334 |
+| F1-optimal threshold | `_threshold_for_f1`, lines 229–251 |
+| Final single test evaluation | `_fit_and_evaluate`, lines 363–414 |
+| Optional SMOTE (not run) | lines 194–220, enabled with `--include-smote` |
+| Winner selection and system model | `model_service.py`, `select_best_model` 161–170, `train_selected_model` 204–259 |
 
 ## Tuned hyperparameters (from `model_metrics.csv`)
 

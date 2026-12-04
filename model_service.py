@@ -32,8 +32,6 @@ from model_evaluation import NEEDS_SCALING, make_classifier
 DEFAULT_DATASET_PATH = PREPROCESSING_DIRECTORY / "diabetic_data.csv"
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "readmission_model.joblib"
 METRICS_PATH = PREPROCESSING_DIRECTORY / "evaluation" / "model_metrics.csv"
-# Used only when model_metrics.csv is unavailable. Normally the deployed model,
-# its hyperparameters and its threshold come from the latest evaluation run.
 FALLBACK_MODEL = "XGBoost"
 FALLBACK_THRESHOLD = 0.5
 RANDOM_STATE = 42
@@ -158,6 +156,8 @@ def _training_defaults(features: pd.DataFrame) -> dict[str, Any]:
     return defaults
 
 
+# Part 1 / Part 3: Choose the winner by cross-validated (validation) F1, never by test scores.
+# ------------------------------------------------------------
 def select_best_model(metrics: pd.DataFrame) -> pd.Series:
     """Return the evaluation row with the highest nested-CV validation F1.
 
@@ -168,6 +168,7 @@ def select_best_model(metrics: pd.DataFrame) -> pd.Series:
         raise ValueError("The model metrics file has no rows.")
     ranked = metrics.sort_values("validation_f1", ascending=False, kind="stable")
     return ranked.iloc[0]
+# ------------------------------------------------------------
 
 
 def _build_pipeline(
@@ -198,6 +199,8 @@ def _build_pipeline(
     )
 
 
+# Part 3: Retrain the winning model on all training encounters and save readmission_model.joblib.
+# ------------------------------------------------------------
 def train_selected_model(
     dataset_path: str = str(DEFAULT_DATASET_PATH),
     model_path: str = str(DEFAULT_MODEL_PATH),
@@ -228,8 +231,6 @@ def train_selected_model(
     pipeline = _build_pipeline(model_name, params, x_train)
     pipeline.fit(x_train, y_train)
 
-    # A small transformed training sample: LinearExplainer needs background
-    # data, and storing it keeps explanations independent of the dataset file.
     background = pipeline.named_steps["preprocessor"].transform(
         x_train.sample(
             n=min(SHAP_BACKGROUND_SIZE, len(x_train)), random_state=RANDOM_STATE
@@ -256,6 +257,7 @@ def train_selected_model(
     destination.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(bundle, destination)
     return bundle
+# ------------------------------------------------------------
 
 
 @st.cache_resource(show_spinner=False)
@@ -506,7 +508,6 @@ def explain_global(
     )
 
 
-# --- Cohort summaries (used by the Risk assessment page) ---
 
 COHORT_GROUPS = {
     "Age group": ("age", None),

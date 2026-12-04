@@ -1,37 +1,47 @@
 # Part 4: Experimental Results and Evaluation
 
-**Time:** 4 minutes (about 560 spoken words)
-**Show:** `evaluation/model_metrics.csv`, the four evaluation plots, `evaluation/shap_top_factors.png`, and a terminal at the project root.
+**Time:** 4 minutes (about 600 spoken words, which is tight; see the cut note at the bottom)
+**Show:** optionally the top of `model_evaluation.py`, then `evaluation/model_metrics.csv`, the four evaluation plots, `evaluation/shap_top_factors.png`, and a terminal at the project root.
 
 ---
 
 ## Spoken script
 
-> **[0:00 – 0:30] Metrics we chose and why**
+> **[0:00 – 0:40] The experiment**
 >
-> "A model that predicts 'no readmission' for everyone scores **88.8% accuracy** and is useless. So besides accuracy, we report precision, recall, F1 and the confusion matrix. We also report ROC-AUC and PR-AUC for ranking ability, and Brier score and log loss to check whether the predicted probabilities can be trusted. All results are from **19,802 test encounters** that the models never saw during training or tuning."
+> *(Optional: show the top of `model_evaluation.py`, whose docstring summarizes the setup.)*
 >
-> **[0:30 – 1:30] Comparing the three models**
+> "First, how we ran the experiment. We compared three models: **Logistic Regression, Random Forest and XGBoost**.
+> - We split the data **80/20 by patient**, so the same patient never appears in both training and test. That left **19,802 test encounters** that we did not touch until the very end.
+> - On the training set, each model was tuned with a **randomized search of 12 settings**, using **5-fold cross-validation grouped by patient**. Class weighting was one of the options it could choose.
+> - Because only 11% of patients are readmitted, the default 0.5 cutoff flags almost no one. So we **chose each model's decision threshold** from cross-validated training predictions, picking the cutoff with the best F1.
+> - We **picked the winning model by that cross-validated F1**, and only then scored all three once on the test set."
+>
+> **[0:40 – 1:00] Metrics we chose and why**
+>
+> "A model that predicts 'no readmission' for everyone scores **88.8% accuracy** and is useless. So besides accuracy, we report precision, recall, F1 and the confusion matrix, ROC-AUC and PR-AUC for ranking, and Brier score and log loss to check the probabilities."
+>
+> **[1:00 – 1:40] Comparing the three models**
 >
 > *(Open `model_metrics.csv` or the table below.)*
 >
 > "**XGBoost** was selected and has the best F1 (0.284), ROC-AUC (0.673), PR-AUC (0.239), Brier score (0.094) and log loss. Its PR-AUC is more than double the no-skill baseline of 0.112.
 >
-> But the models are close. Random Forest actually has slightly higher **precision** (21.0% against 20.6%) because it flags fewer patients. Logistic Regression has slightly higher **recall**. XGBoost gives the best balance, and it was chosen by cross-validated F1, a rule we fixed before looking at test results."
+> But the models are close. Random Forest actually has slightly higher **precision** (21.0% against 20.6%) because it flags fewer patients. Logistic Regression has slightly higher **recall**. XGBoost gives the best balance, and it had already been chosen by cross-validated F1 before we looked at these test results."
 >
-> **[1:30 – 2:15] What the selected model does in practice**
+> **[1:40 – 2:25] What the selected model does in practice**
 >
 > *(Show `confusion_matrices.png`.)*
 >
 > "At its threshold of 0.138, XGBoost flags **4,880 of 19,802 patients**, about a quarter. It catches **1,006 of the 2,216 actual readmissions**, a recall of 45%. About **1 in 5 flagged patients is readmitted**, compared with 1 in 9 if patients were chosen at random. For a discharge team, that means follow-up calls go to the right patients about twice as often. It still misses 1,210 readmissions, so it should support clinical judgment, not replace it."
 >
-> **[2:15 – 3:00] Findings: which factors drive the predictions, run live**
+> **[2:25 – 3:05] Findings: which factors drive the predictions, run live**
 >
 > *(Terminal: `python "preprocessing and evaluation/feature_importance.py"`, about 10 seconds. Then open `shap_top_factors.png`.)*
 >
 > "We used SHAP to measure how much each variable moves the model's predictions on test patients. The top factors are **discharge destination (20%)** and **prior-year inpatient visits (17%)**, followed by other prior-visit measures and payer code. This matches our EDA: prior inpatient stays raise the readmission rate from 9% to 37%. These are associations the model learned, not proven causes."
 >
-> **[3:00 – 3:40] Unexpected results and limitations**
+> **[3:05 – 3:40] Unexpected results and limitations**
 >
 > "There were two **unexpected results**. First, class weighting never helped any model. Second, the three models ended up very close, so the algorithm choice matters less than the data.
 >
@@ -96,3 +106,7 @@
 - `confusion_matrices.png`: the counts in the table above.
 - `calibration_curves.png`: predicted risk against the observed readmission rate.
 - `shap_top_factors.png` and `shap_summary.png`: the factor ranking above.
+
+## If you run long
+
+The experiment section adds about 40 seconds. To stay at 4 minutes, cut in this order: the Brier score and log loss mention, the "Unexpected results" paragraph (class weighting is already mentioned in the experiment section), then shorten the limitations list to three items. Never cut "What the selected model does in practice".

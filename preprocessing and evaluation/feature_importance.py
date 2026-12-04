@@ -92,8 +92,6 @@ def rank_factors(
     classifier = pipeline.named_steps["classifier"]
     columns = list(bundle["feature_columns"])
 
-    # Rebuild the identical patient-grouped test split from the raw data so
-    # column types match training exactly (CSV round-trips lose them).
     _, x_test, _, y_test = split_by_patient(
         prepare_data(load_data(dataset_path)), random_state=random_state
     )
@@ -101,15 +99,12 @@ def rank_factors(
     sample = test.sample(n=min(sample_size, len(test)), random_state=random_state)
     features = sample[columns]
 
-    # Keep the preprocessor's output format for XGBoost: it treats the unstored
-    # entries of a sparse matrix as missing, not 0, so densifying would explain
-    # different inputs than the model actually scores. scikit-learn models
-    # treat them as 0, so the dense copy is equivalent for them.
+    # Part 4: SHAP. Measure how much each variable moves the model's predictions on test patients, then rank the factors.
+    # ------------------------------------------------------------
     transformed = preprocessor.transform(features)
     dense = transformed.toarray() if hasattr(transformed, "toarray") else transformed
     encoded_names = list(preprocessor.get_feature_names_out())
 
-    # Same explainer choice as the dashboard: linear models need background data.
     if hasattr(classifier, "coef_"):
         explainer = shap.LinearExplainer(classifier, bundle["shap_background"])
         output_units = "log-odds"
@@ -134,6 +129,7 @@ def rank_factors(
     }).sort_values("mean_abs_shap", ascending=False).reset_index(drop=True)
     ranking["share_of_total"] = ranking["mean_abs_shap"] / ranking["mean_abs_shap"].sum()
     ranking.insert(0, "rank", np.arange(1, len(ranking) + 1))
+    # ------------------------------------------------------------
 
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)

@@ -26,9 +26,12 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 
+# Part 1: Target definition. The raw 'readmitted' column becomes readmitted_30d (1 = readmitted within 30 days); patient_nbr groups encounters by patient.
+# ------------------------------------------------------------
 TARGET_COLUMN = "readmitted"
 PATIENT_COLUMN = "patient_nbr"
 TARGET_OUTPUT_COLUMN = "readmitted_30d"
+# ------------------------------------------------------------
 AGE_CATEGORIES = [
     "[0-10)",
     "[10-20)",
@@ -43,9 +46,10 @@ AGE_CATEGORIES = [
 ]
 AGE_ORDINAL_CATEGORIES = AGE_CATEGORIES + ["Missing"]
 
-# These discharge disposition codes mean that a future readmission is not a
-# meaningful outcome for this encounter (expired or hospice discharge).
+# Part 2: Death and hospice discharge codes (11, 19, 20, 21 = expired; 13, 14 = hospice). These patients cannot be readmitted.
+# ------------------------------------------------------------
 EXCLUDED_DISCHARGE_DISPOSITIONS = {11, 13, 14, 19, 20, 21}
+# ------------------------------------------------------------
 
 DIABETES_MEDICATIONS = [
     "metformin",
@@ -73,7 +77,6 @@ DIABETES_MEDICATIONS = [
     "metformin-pioglitazone",
 ]
 
-# These dataset codes represent categories, not quantitative measurements.
 NOMINAL_ID_COLUMNS = [
     "admission_type_id",
     "discharge_disposition_id",
@@ -89,9 +92,6 @@ CONTINUOUS_COLUMNS = [
 
 MISSING_TOKENS = {"?", "Unknown/Invalid"}
 
-# In these lab-result columns the source value "None" means "test not
-# performed". That is a real clinical category (Strack et al., 2014), not a
-# missing value, so it must never count toward the missingness threshold.
 LAB_RESULT_COLUMNS = ["A1Cresult", "max_glu_serum"]
 LAB_NOT_MEASURED = "None"
 
@@ -113,6 +113,8 @@ def load_data(input_path: str | Path) -> pd.DataFrame:
     )
 
 
+# Part 2: Missing values. '?' and 'Unknown/Invalid' become real missing values; empty lab results become the 'None' (not measured) category.
+# ------------------------------------------------------------
 def normalize_missing_values(data: pd.DataFrame) -> pd.DataFrame:
     """Replace the dataset's string placeholders with real missing values.
 
@@ -124,8 +126,11 @@ def normalize_missing_values(data: pd.DataFrame) -> pd.DataFrame:
         if column in cleaned.columns:
             cleaned[column] = cleaned[column].fillna(LAB_NOT_MEASURED).astype(str)
     return cleaned
+# ------------------------------------------------------------
 
 
+# Part 2: Target mapping. '<30' -> 1, '>30' or 'NO' -> 0.
+# ------------------------------------------------------------
 def map_readmission_target(data: pd.DataFrame) -> pd.DataFrame:
     """Map '<30' to 1 and 'NO' or '>30' to 0; discard unsupported labels."""
     if TARGET_COLUMN not in data.columns:
@@ -138,8 +143,11 @@ def map_readmission_target(data: pd.DataFrame) -> pd.DataFrame:
     cleaned = cleaned.dropna(subset=[TARGET_OUTPUT_COLUMN])
     cleaned[TARGET_OUTPUT_COLUMN] = cleaned[TARGET_OUTPUT_COLUMN].astype("int8")
     return cleaned.drop(columns=[TARGET_COLUMN])
+# ------------------------------------------------------------
 
 
+# Part 2: Diagnosis grouping. ICD-9 codes are grouped into broad clinical categories (Diabetes, Circulatory, Respiratory, ...).
+# ------------------------------------------------------------
 def _diagnosis_category(code: object) -> str:
     """Map a diagnosis ICD-9 code to the proposal's broad clinical groups."""
     if pd.isna(code):
@@ -149,7 +157,6 @@ def _diagnosis_category(code: object) -> str:
     if not value:
         return "Missing"
 
-    # Decimal suffixes do not change the broad ICD-9 chapter grouping.
     try:
         numeric_code = float(value)
     except ValueError:
@@ -172,8 +179,11 @@ def _diagnosis_category(code: object) -> str:
     if 140 <= numeric_code <= 239:
         return "Neoplasms"
     return "Other"
+# ------------------------------------------------------------
 
 
+# Part 2: Engineered features (total prior visits, prior inpatient/emergency flags, medication change counts, insulin change).
+# ------------------------------------------------------------
 def engineer_features(data: pd.DataFrame) -> pd.DataFrame:
     """Create clinical aggregates and replace raw diagnoses with categories."""
     engineered = data.copy()
@@ -226,15 +236,11 @@ def engineer_features(data: pd.DataFrame) -> pd.DataFrame:
             )
             engineered = engineered.drop(columns=[column])
 
-    # Age remains categorical here; build_preprocessor applies an explicit
-    # ordinal mapping using the clinically ordered age brackets.
     if "age" in engineered.columns:
         engineered["age"] = engineered["age"].replace(
             list(MISSING_TOKENS), np.nan
         )
 
-    # Keep numeric-looking category IDs categorical instead of treating their
-    # arbitrary code values as continuous measurements.
     for column in NOMINAL_ID_COLUMNS:
         if column in engineered.columns:
             engineered[column] = engineered[column].map(
@@ -242,6 +248,7 @@ def engineer_features(data: pd.DataFrame) -> pd.DataFrame:
             )
 
     return engineered
+# ------------------------------------------------------------
 
 
 def prepare_data(
@@ -259,30 +266,35 @@ def prepare_data(
             "Required column 'discharge_disposition_id' is missing for exclusions."
         )
 
+    # Part 2: Remove death and hospice encounters (2,423 rows), leaving 99,343.
+    # ------------------------------------------------------------
     disposition = pd.to_numeric(
         cleaned["discharge_disposition_id"], errors="coerce"
     )
     cleaned = cleaned.loc[
         ~disposition.isin(EXCLUDED_DISCHARGE_DISPOSITIONS)
     ].copy()
+    # ------------------------------------------------------------
 
     cleaned = map_readmission_target(cleaned)
+    # Part 2: Drop columns that are more than 40% missing.
+    # ------------------------------------------------------------
     missing_fraction = cleaned.isna().mean()
     high_missingness = missing_fraction[
         missing_fraction > missingness_threshold
     ].index.tolist()
     cleaned = cleaned.drop(columns=high_missingness)
+    # ------------------------------------------------------------
 
-    # encounter_id is a row identifier and patient_nbr is only for grouping.
     cleaned = cleaned.drop(columns=["encounter_id"], errors="ignore")
     cleaned = engineer_features(cleaned)
 
-    # Drop rows without a usable patient grouping key; they cannot be safely
-    # assigned to a patient-level train/test partition.
     cleaned = cleaned.dropna(subset=[PATIENT_COLUMN])
     return cleaned.reset_index(drop=True)
 
 
+# Part 2: Patient-grouped 80/20 train/test split, so no patient appears in both sets.
+# ------------------------------------------------------------
 def split_by_patient(
     data: pd.DataFrame,
     test_size: float = 0.20,
@@ -314,10 +326,13 @@ def split_by_patient(
     y_train = target.iloc[train_indices].reset_index(drop=True)
     y_test = target.iloc[test_indices].reset_index(drop=True)
 
+    # Part 2: Leakage check. Stop if any patient is in both training and test.
+    # ------------------------------------------------------------
     train_groups = set(groups.iloc[train_indices])
     test_groups = set(groups.iloc[test_indices])
     if train_groups.intersection(test_groups):
         raise RuntimeError("Patient leakage detected between train and test splits.")
+    # ------------------------------------------------------------
     if y_train.nunique() < 2 or y_test.nunique() < 2:
         raise ValueError(
             "The grouped split must contain both target classes in train and test. "
@@ -325,8 +340,11 @@ def split_by_patient(
         )
 
     return x_train, x_test, y_train, y_test
+# ------------------------------------------------------------
 
 
+# Part 2: Preprocessor. Ordered age encoding, median imputation, one-hot encoding; scaling for Logistic Regression only. Fit on training data only.
+# ------------------------------------------------------------
 def build_preprocessor(
     feature_frame: pd.DataFrame,
     scale_continuous: bool = False,
@@ -400,6 +418,7 @@ def build_preprocessor(
         )
 
     return ColumnTransformer(transformers=transformers, remainder="drop")
+# ------------------------------------------------------------
 
 
 def write_split(

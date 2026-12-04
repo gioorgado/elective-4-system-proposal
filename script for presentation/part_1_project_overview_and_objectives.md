@@ -36,8 +36,8 @@
 
 | Topic | Where |
 | --- | --- |
-| Target definition (`readmitted_30d`) | `preprocessing and evaluation/data_preparation.py`, lines 29–31 |
-| The three models | `preprocessing and evaluation/model_evaluation.py`, `make_classifier`, lines 83–115 |
+| Target definition (`readmitted_30d`) | `preprocessing and evaluation/data_preparation.py`, lines 31–33 |
+| The three models | `preprocessing and evaluation/model_evaluation.py`, `make_classifier`, lines 88–120 |
 | How the best model is chosen for the system | `model_service.py`, `select_best_model`, lines 161–170 |
 
 **Why 30 days?** The 30-day window is the standard readmission quality measure. Readmissions after 30 days count as "not readmitted" for this target.
